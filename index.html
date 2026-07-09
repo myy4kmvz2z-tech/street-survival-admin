@@ -256,6 +256,32 @@
       </div>
     </section>
 
+    <section class="panel panel-test-hunter">
+      <h3>🧪 テスト用HUNTER v1.0</h3>
+      <p class="test-hunter-desc">実機が1台しかない時に、現在の参加者付近へ仮HUNTERを作成して接近警告をテストできます。</p>
+
+      <label class="test-hunter-field">
+        対象参加者
+        <select id="testHunterTargetSelect">
+          <option value="">参加者を選択</option>
+        </select>
+      </label>
+
+      <label class="test-hunter-field">
+        作成距離m
+        <input id="testHunterDistanceInput" type="number" min="1" step="1" value="5">
+      </label>
+      <p class="test-hunter-hint">選択した参加者の現在地から、指定メートルだけ北方向に仮HUNTERを作成します。</p>
+
+      <div class="test-hunter-actions">
+        <button type="button" id="createTestHunterNearPlayerBtn" class="test-hunter-create-btn">🧪 選択参加者の近くに仮HUNTER作成</button>
+        <button type="button" id="updateTestHunterNearPlayerBtn" class="test-hunter-update-btn">📍 仮HUNTERを対象者の真横へ更新</button>
+        <button type="button" id="deleteTestHunterBtn" class="test-hunter-delete-btn">🗑 仮HUNTER削除</button>
+      </div>
+
+      <p id="testHunterStatus" class="test-hunter-status">テストHUNTER: 未作成</p>
+    </section>
+
     <section class="panel">
       <h3>⚙ イベント設定 v1.0</h3>
       <div style="display:grid;gap:10px;">
@@ -1253,6 +1279,241 @@
       return (p && (p.nickname || p.name)) || id;
     }
 
+    function playerDisplayName(p, id){
+      const base = playerNickname(p, id);
+      if(p && p.isDummy === true){
+        return "🧪 " + base;
+      }
+      return base;
+    }
+
+    const TEST_HUNTER_PLAYER_ID = "test_hunter_dummy";
+    let latestPlayersCache = {};
+    let testHunterStatusMode = "none";
+    let testHunterLastDistanceM = 5;
+
+    function getTestHunterDistanceM(){
+      const raw = Number($("testHunterDistanceInput")?.value);
+      if(!Number.isFinite(raw) || raw < 0) return 5;
+      return raw;
+    }
+
+    function setTestHunterStatusText(text){
+      const el = $("testHunterStatus");
+      if(el) el.textContent = text;
+    }
+
+    function refreshTestHunterStatusFromPlayers(players){
+      const list = players || {};
+      const dummy = list[TEST_HUNTER_PLAYER_ID];
+
+      if(testHunterStatusMode === "deleted" && !dummy){
+        setTestHunterStatusText("テストHUNTER: 削除済み");
+        return;
+      }
+
+      if(dummy && typeof dummy === "object"){
+        testHunterStatusMode = "created";
+        const dist = testHunterLastDistanceM;
+        setTestHunterStatusText("テストHUNTER: 作成済み / 対象から約" + dist + "m");
+        return;
+      }
+
+      if(testHunterStatusMode === "deleted"){
+        setTestHunterStatusText("テストHUNTER: 削除済み");
+        return;
+      }
+
+      testHunterStatusMode = "none";
+      setTestHunterStatusText("テストHUNTER: 未作成");
+    }
+
+    function fillTestHunterTargetSelect(players){
+      const select = $("testHunterTargetSelect");
+      if(!select) return;
+
+      const prev = select.value;
+      const entries = Object.entries(players || {})
+        .filter(([id, p]) => p && typeof p === "object" && id !== TEST_HUNTER_PLAYER_ID);
+
+      entries.sort((a, b) => {
+        const na = playerNickname(a[1], a[0]);
+        const nb = playerNickname(b[1], b[0]);
+        return String(na).localeCompare(String(nb), "ja");
+      });
+
+      const options = ['<option value="">参加者を選択</option>'].concat(
+        entries.map(([id, p]) => {
+          const name = playerNickname(p, id);
+          const role = roleOf(p);
+          const label = escapeHtml(name + " / " + roleDisplay(role));
+          return '<option value="' + escapeHtml(id) + '">' + label + "</option>";
+        })
+      );
+
+      select.innerHTML = options.join("");
+      if(prev && entries.some(([id]) => id === prev)){
+        select.value = prev;
+      }
+    }
+
+    function getSelectedTestHunterTarget(players){
+      const select = $("testHunterTargetSelect");
+      const playerId = select && select.value ? select.value : "";
+      if(!playerId){
+        return { error: "対象参加者を選択してください" };
+      }
+
+      const list = players || latestPlayersCache || {};
+      const player = list[playerId];
+      if(!player || typeof player !== "object"){
+        return { error: "対象参加者が見つかりません" };
+      }
+
+      const loc = player.location || {};
+      const lat = Number(loc.lat);
+      const lng = Number(loc.lng);
+      if(!Number.isFinite(lat) || !Number.isFinite(lng)){
+        return { error: "対象参加者の位置情報がありません" };
+      }
+
+      return {
+        playerId,
+        player,
+        nickname: playerNickname(player, playerId),
+        lat,
+        lng
+      };
+    }
+
+    function calcDummyLatNorth(targetLat, distanceM){
+      const offsetLat = distanceM * 0.000009;
+      return targetLat + offsetLat;
+    }
+
+    async function createTestHunterNearPlayer(){
+      try{
+        if(!(await ensureDbReady())){
+          log("仮HUNTER作成失敗: Firebase未接続");
+          setTestHunterStatusText("テストHUNTER: Firebase未接続");
+          return;
+        }
+
+        const target = getSelectedTestHunterTarget(latestPlayersCache);
+        if(target.error){
+          log("仮HUNTER作成エラー: " + target.error);
+          setTestHunterStatusText("テストHUNTER: " + target.error);
+          return;
+        }
+
+        const distanceM = getTestHunterDistanceM();
+        const now = Date.now();
+        const dummyLat = calcDummyLatNorth(target.lat, distanceM);
+
+        await db.ref("streetSurvival/players/" + TEST_HUNTER_PLAYER_ID).set({
+          nickname: "TEST HUNTER",
+          role: "HUNTER",
+          hp: 300,
+          points: 0,
+          online: true,
+          isDummy: true,
+          location: {
+            lat: dummyLat,
+            lng: target.lng,
+            accuracy: 5,
+            updatedAt: now
+          },
+          updatedAt: now,
+          joinedAt: now
+        });
+
+        testHunterStatusMode = "created";
+        testHunterLastDistanceM = distanceM;
+        setTestHunterStatusText("テストHUNTER: 作成済み / 対象から約" + distanceM + "m");
+        log("🧪 仮HUNTER作成: " + target.nickname + " の北約" + distanceM + "m");
+        addAdminLog("TEST_HUNTER", "🧪 仮HUNTERを作成しました", {
+          playerId: target.playerId,
+          nickname: target.nickname
+        });
+      }catch(e){
+        log("仮HUNTER作成エラー: " + e.message);
+        setTestHunterStatusText("テストHUNTER: 作成エラー");
+      }
+    }
+
+    async function updateTestHunterNearPlayer(){
+      try{
+        if(!(await ensureDbReady())){
+          log("仮HUNTER更新失敗: Firebase未接続");
+          setTestHunterStatusText("テストHUNTER: Firebase未接続");
+          return;
+        }
+
+        const target = getSelectedTestHunterTarget(latestPlayersCache);
+        if(target.error){
+          log("仮HUNTER更新エラー: " + target.error);
+          setTestHunterStatusText("テストHUNTER: " + target.error);
+          return;
+        }
+
+        const snap = await db.ref("streetSurvival/players/" + TEST_HUNTER_PLAYER_ID).get();
+        if(!snap.exists()){
+          log("仮HUNTER更新エラー: 仮HUNTERが未作成です");
+          setTestHunterStatusText("テストHUNTER: 未作成（先に作成してください）");
+          return;
+        }
+
+        const distanceM = getTestHunterDistanceM();
+        const now = Date.now();
+        const dummyLat = calcDummyLatNorth(target.lat, distanceM);
+
+        await db.ref("streetSurvival/players/" + TEST_HUNTER_PLAYER_ID).update({
+          online: true,
+          isDummy: true,
+          role: "HUNTER",
+          location: {
+            lat: dummyLat,
+            lng: target.lng,
+            accuracy: 5,
+            updatedAt: now
+          },
+          updatedAt: now
+        });
+
+        testHunterStatusMode = "created";
+        testHunterLastDistanceM = distanceM;
+        setTestHunterStatusText("テストHUNTER: 作成済み / 対象から約" + distanceM + "m");
+        log("📍 仮HUNTER位置更新: " + target.nickname + " の北約" + distanceM + "m");
+        addAdminLog("TEST_HUNTER", "📍 仮HUNTER位置を更新しました", {
+          playerId: target.playerId,
+          nickname: target.nickname
+        });
+      }catch(e){
+        log("仮HUNTER更新エラー: " + e.message);
+        setTestHunterStatusText("テストHUNTER: 更新エラー");
+      }
+    }
+
+    async function deleteTestHunter(){
+      try{
+        if(!(await ensureDbReady())){
+          log("仮HUNTER削除失敗: Firebase未接続");
+          setTestHunterStatusText("テストHUNTER: Firebase未接続");
+          return;
+        }
+
+        await db.ref("streetSurvival/players/" + TEST_HUNTER_PLAYER_ID).remove();
+
+        testHunterStatusMode = "deleted";
+        setTestHunterStatusText("テストHUNTER: 削除済み");
+        log("🗑 仮HUNTERを削除しました");
+        addAdminLog("TEST_HUNTER", "🗑 仮HUNTERを削除しました");
+      }catch(e){
+        log("仮HUNTER削除エラー: " + e.message);
+        setTestHunterStatusText("テストHUNTER: 削除エラー");
+      }
+    }
+
     function renderPlayerList(players){
       const container = $("playerList");
       if(!container) return;
@@ -1271,7 +1532,7 @@
       });
 
       container.innerHTML = entries.map(([id, p]) => {
-        const nickname = playerNickname(p, id);
+        const nickname = playerDisplayName(p, id);
         const role = roleOf(p);
         const hp = Number(p.hp ?? 0);
         const points = Number(p.points ?? 0);
@@ -1865,8 +2126,11 @@
         db.ref("streetSurvival/players").on("value", snap => {
           try{
             const players = snap.val() || {};
+            latestPlayersCache = players;
             updateStats(players);
             renderPlayerList(players);
+            fillTestHunterTargetSelect(players);
+            refreshTestHunterStatusFromPlayers(players);
 
             const values = Object.values(players);
             const hunters = values.filter(p => roleOf(p) === "HUNTER").length;
@@ -2409,6 +2673,27 @@
       $("resetAllBtn").addEventListener("click", resetAll);
       $("cleanupBtn").addEventListener("click", cleanupPlayers);
       $("forceDeleteBtn").addEventListener("click", forceDeletePlayers);
+
+      const createTestHunterNearPlayerBtn = $("createTestHunterNearPlayerBtn");
+      if(createTestHunterNearPlayerBtn){
+        createTestHunterNearPlayerBtn.addEventListener("click", createTestHunterNearPlayer);
+      }else{
+        log("⚠️ createTestHunterNearPlayerBtn が見つかりません");
+      }
+
+      const updateTestHunterNearPlayerBtn = $("updateTestHunterNearPlayerBtn");
+      if(updateTestHunterNearPlayerBtn){
+        updateTestHunterNearPlayerBtn.addEventListener("click", updateTestHunterNearPlayer);
+      }else{
+        log("⚠️ updateTestHunterNearPlayerBtn が見つかりません");
+      }
+
+      const deleteTestHunterBtn = $("deleteTestHunterBtn");
+      if(deleteTestHunterBtn){
+        deleteTestHunterBtn.addEventListener("click", deleteTestHunter);
+      }else{
+        log("⚠️ deleteTestHunterBtn が見つかりません");
+      }
 
       const clearAdminLogsBtn = $("clearAdminLogsBtn");
       if(clearAdminLogsBtn){

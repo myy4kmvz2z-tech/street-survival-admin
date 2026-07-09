@@ -222,6 +222,72 @@ body.bossPulse{animation: bossPulse .9s ease}
   }
 }
 
+/* Test HUNTER v1.0 */
+.panel-test-hunter .test-hunter-desc{
+  margin:0 0 14px;
+  font-size:14px;
+  color:#aeb7c2;
+  line-height:1.6;
+}
+.panel-test-hunter .test-hunter-field{
+  display:block;
+  font-size:14px;
+  color:#aeb7c2;
+  margin:0 0 12px;
+}
+.panel-test-hunter .test-hunter-field select,
+.panel-test-hunter .test-hunter-field input{
+  display:block;
+  width:100%;
+  margin-top:6px;
+  padding:12px;
+  font-size:15px;
+  border-radius:10px;
+  border:1px solid #2d3845;
+  background:#05070a;
+  color:#f5f1e8;
+}
+.panel-test-hunter .test-hunter-hint{
+  margin:-4px 0 14px;
+  font-size:13px;
+  color:#8b949e;
+  line-height:1.5;
+}
+.panel-test-hunter .test-hunter-actions{
+  display:grid;
+  gap:10px;
+  margin-bottom:12px;
+}
+.panel-test-hunter .test-hunter-actions button{
+  padding:12px;
+  font-size:15px;
+  font-weight:800;
+  border:0;
+  border-radius:10px;
+  cursor:pointer;
+  line-height:1.3;
+}
+.panel-test-hunter .test-hunter-create-btn{
+  background:#14281f;
+  color:#59d68d;
+  border:1px solid #2d6b4a;
+}
+.panel-test-hunter .test-hunter-update-btn{
+  background:#1a2a3a;
+  color:#7dd3fc;
+  border:1px solid #2d5570;
+}
+.panel-test-hunter .test-hunter-delete-btn{
+  background:#2a1212;
+  color:#ff8a8a;
+  border:1px solid #6b2d2d;
+}
+.panel-test-hunter .test-hunter-status{
+  font-size:13px;
+  color:#aaa;
+  margin:0;
+}
+
 /* Admin log v1.0 */
 .admin-log-list{
   max-height:300px;
