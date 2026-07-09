@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>STREET SURVIVAL ADMIN v1.0</title>
-  <link rel="stylesheet" href="admin.css?v=42">
+  <link rel="stylesheet" href="admin.css?v=114">
+  <meta name="ss-admin-build" content="test-hunter-panel-v114">
 </head>
 
 <body>
@@ -256,32 +257,6 @@
       </div>
     </section>
 
-    <section class="panel panel-test-hunter">
-      <h3>🧪 テスト用HUNTER v1.0</h3>
-      <p class="test-hunter-desc">実機が1台しかない時に、現在の参加者付近へ仮HUNTERを作成して接近警告をテストできます。</p>
-
-      <label class="test-hunter-field">
-        対象参加者
-        <select id="testHunterTargetSelect">
-          <option value="">参加者を選択</option>
-        </select>
-      </label>
-
-      <label class="test-hunter-field">
-        作成距離m
-        <input id="testHunterDistanceInput" type="number" min="1" step="1" value="5">
-      </label>
-      <p class="test-hunter-hint">選択した参加者の現在地から、指定メートルだけ北方向に仮HUNTERを作成します。</p>
-
-      <div class="test-hunter-actions">
-        <button type="button" id="createTestHunterNearPlayerBtn" class="test-hunter-create-btn">🧪 選択参加者の近くに仮HUNTER作成</button>
-        <button type="button" id="updateTestHunterNearPlayerBtn" class="test-hunter-update-btn">📍 仮HUNTERを対象者の真横へ更新</button>
-        <button type="button" id="deleteTestHunterBtn" class="test-hunter-delete-btn">🗑 仮HUNTER削除</button>
-      </div>
-
-      <p id="testHunterStatus" class="test-hunter-status">テストHUNTER: 未作成</p>
-    </section>
-
     <section class="panel">
       <h3>⚙ イベント設定 v1.0</h3>
       <div style="display:grid;gap:10px;">
@@ -357,6 +332,21 @@
       <div id="safeZoneList" class="safe-zone-list">
         <p class="safe-zone-empty">SAFEゾーンはまだありません</p>
       </div>
+    </section>
+
+    <section class="panel test-hunter-panel" id="testHunterPanel">
+      <h2>🧪 テスト用HUNTER v1.0</h2>
+      <p class="muted">
+        実機が1台しかない時に、選択した参加者の近くへ仮HUNTERを作成して接近警告をテストできます。
+      </p>
+      <label>対象参加者</label>
+      <select id="testHunterTargetSelect"></select>
+      <label>作成距離m</label>
+      <input id="testHunterDistanceInput" type="number" value="5" min="1" max="100">
+      <button id="createTestHunterNearPlayerBtn">🧪 選択参加者の近くに仮HUNTER作成</button>
+      <button id="updateTestHunterNearPlayerBtn">📍 仮HUNTERを対象者の真横へ更新</button>
+      <button id="deleteTestHunterBtn">🗑 仮HUNTER削除</button>
+      <div id="testHunterStatus">テストHUNTER: 未作成</div>
     </section>
 
     <section class="panel">
@@ -1294,8 +1284,8 @@
 
     function getTestHunterDistanceM(){
       const raw = Number($("testHunterDistanceInput")?.value);
-      if(!Number.isFinite(raw) || raw < 0) return 5;
-      return raw;
+      if(!Number.isFinite(raw) || raw < 1) return 5;
+      return Math.min(100, Math.max(1, raw));
     }
 
     function setTestHunterStatusText(text){
@@ -1313,9 +1303,12 @@
       }
 
       if(dummy && typeof dummy === "object"){
+        if(testHunterStatusMode === "updated"){
+          setTestHunterStatusText("テストHUNTER: 更新済み");
+          return;
+        }
         testHunterStatusMode = "created";
-        const dist = testHunterLastDistanceM;
-        setTestHunterStatusText("テストHUNTER: 作成済み / 対象から約" + dist + "m");
+        setTestHunterStatusText("テストHUNTER: 作成済み / " + testHunterLastDistanceM + "m");
         return;
       }
 
@@ -1334,17 +1327,17 @@
 
       const prev = select.value;
       const entries = Object.entries(players || {})
-        .filter(([id, p]) => p && typeof p === "object" && id !== TEST_HUNTER_PLAYER_ID);
+        .filter(([id, p]) => p && typeof p === "object");
 
       entries.sort((a, b) => {
-        const na = playerNickname(a[1], a[0]);
-        const nb = playerNickname(b[1], b[0]);
+        const na = playerDisplayName(a[1], a[0]);
+        const nb = playerDisplayName(b[1], b[0]);
         return String(na).localeCompare(String(nb), "ja");
       });
 
       const options = ['<option value="">参加者を選択</option>'].concat(
         entries.map(([id, p]) => {
-          const name = playerNickname(p, id);
+          const name = playerDisplayName(p, id);
           const role = roleOf(p);
           const label = escapeHtml(name + " / " + roleDisplay(role));
           return '<option value="' + escapeHtml(id) + '">' + label + "</option>";
@@ -1362,6 +1355,9 @@
       const playerId = select && select.value ? select.value : "";
       if(!playerId){
         return { error: "対象参加者を選択してください" };
+      }
+      if(playerId === TEST_HUNTER_PLAYER_ID){
+        return { error: "仮HUNTER以外の参加者を選択してください" };
       }
 
       const list = players || latestPlayersCache || {};
@@ -1387,8 +1383,7 @@
     }
 
     function calcDummyLatNorth(targetLat, distanceM){
-      const offsetLat = distanceM * 0.000009;
-      return targetLat + offsetLat;
+      return targetLat + distanceM * 0.000009;
     }
 
     async function createTestHunterNearPlayer(){
@@ -1402,7 +1397,9 @@
         const target = getSelectedTestHunterTarget(latestPlayersCache);
         if(target.error){
           log("仮HUNTER作成エラー: " + target.error);
-          setTestHunterStatusText("テストHUNTER: " + target.error);
+          setTestHunterStatusText(target.error === "対象参加者の位置情報がありません"
+            ? "対象参加者の位置情報がありません"
+            : ("テストHUNTER: " + target.error));
           return;
         }
 
@@ -1429,7 +1426,7 @@
 
         testHunterStatusMode = "created";
         testHunterLastDistanceM = distanceM;
-        setTestHunterStatusText("テストHUNTER: 作成済み / 対象から約" + distanceM + "m");
+        setTestHunterStatusText("テストHUNTER: 作成済み / " + distanceM + "m");
         log("🧪 仮HUNTER作成: " + target.nickname + " の北約" + distanceM + "m");
         addAdminLog("TEST_HUNTER", "🧪 仮HUNTERを作成しました", {
           playerId: target.playerId,
@@ -1452,7 +1449,9 @@
         const target = getSelectedTestHunterTarget(latestPlayersCache);
         if(target.error){
           log("仮HUNTER更新エラー: " + target.error);
-          setTestHunterStatusText("テストHUNTER: " + target.error);
+          setTestHunterStatusText(target.error === "対象参加者の位置情報がありません"
+            ? "対象参加者の位置情報がありません"
+            : ("テストHUNTER: " + target.error));
           return;
         }
 
@@ -1467,22 +1466,16 @@
         const now = Date.now();
         const dummyLat = calcDummyLatNorth(target.lat, distanceM);
 
-        await db.ref("streetSurvival/players/" + TEST_HUNTER_PLAYER_ID).update({
-          online: true,
-          isDummy: true,
-          role: "HUNTER",
-          location: {
-            lat: dummyLat,
-            lng: target.lng,
-            accuracy: 5,
-            updatedAt: now
-          },
+        await db.ref("streetSurvival/players/" + TEST_HUNTER_PLAYER_ID + "/location").set({
+          lat: dummyLat,
+          lng: target.lng,
+          accuracy: 5,
           updatedAt: now
         });
 
-        testHunterStatusMode = "created";
+        testHunterStatusMode = "updated";
         testHunterLastDistanceM = distanceM;
-        setTestHunterStatusText("テストHUNTER: 作成済み / 対象から約" + distanceM + "m");
+        setTestHunterStatusText("テストHUNTER: 更新済み");
         log("📍 仮HUNTER位置更新: " + target.nickname + " の北約" + distanceM + "m");
         addAdminLog("TEST_HUNTER", "📍 仮HUNTER位置を更新しました", {
           playerId: target.playerId,

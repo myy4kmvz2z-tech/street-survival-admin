@@ -223,23 +223,32 @@ body.bossPulse{animation: bossPulse .9s ease}
 }
 
 /* Test HUNTER v1.0 */
-.panel-test-hunter .test-hunter-desc{
+.test-hunter-panel{
+  display:block !important;
+  visibility:visible !important;
+}
+.test-hunter-panel h2{
+  margin:0 0 10px;
+  font-size:22px;
+  line-height:1.3;
+}
+.test-hunter-panel .muted{
   margin:0 0 14px;
   font-size:14px;
   color:#aeb7c2;
   line-height:1.6;
 }
-.panel-test-hunter .test-hunter-field{
+.test-hunter-panel label{
   display:block;
   font-size:14px;
   color:#aeb7c2;
-  margin:0 0 12px;
+  margin:0 0 6px;
 }
-.panel-test-hunter .test-hunter-field select,
-.panel-test-hunter .test-hunter-field input{
+.test-hunter-panel select,
+.test-hunter-panel input[type="number"]{
   display:block;
   width:100%;
-  margin-top:6px;
+  margin:0 0 12px;
   padding:12px;
   font-size:15px;
   border-radius:10px;
@@ -247,18 +256,10 @@ body.bossPulse{animation: bossPulse .9s ease}
   background:#05070a;
   color:#f5f1e8;
 }
-.panel-test-hunter .test-hunter-hint{
-  margin:-4px 0 14px;
-  font-size:13px;
-  color:#8b949e;
-  line-height:1.5;
-}
-.panel-test-hunter .test-hunter-actions{
-  display:grid;
-  gap:10px;
-  margin-bottom:12px;
-}
-.panel-test-hunter .test-hunter-actions button{
+.test-hunter-panel button{
+  display:block;
+  width:100%;
+  margin:0 0 10px;
   padding:12px;
   font-size:15px;
   font-weight:800;
@@ -266,26 +267,24 @@ body.bossPulse{animation: bossPulse .9s ease}
   border-radius:10px;
   cursor:pointer;
   line-height:1.3;
-}
-.panel-test-hunter .test-hunter-create-btn{
   background:#14281f;
   color:#59d68d;
   border:1px solid #2d6b4a;
 }
-.panel-test-hunter .test-hunter-update-btn{
+.test-hunter-panel #updateTestHunterNearPlayerBtn{
   background:#1a2a3a;
   color:#7dd3fc;
   border:1px solid #2d5570;
 }
-.panel-test-hunter .test-hunter-delete-btn{
+.test-hunter-panel #deleteTestHunterBtn{
   background:#2a1212;
   color:#ff8a8a;
   border:1px solid #6b2d2d;
 }
-.panel-test-hunter .test-hunter-status{
+.test-hunter-panel #testHunterStatus{
   font-size:13px;
   color:#aaa;
-  margin:0;
+  margin:4px 0 0;
 }
 
 /* Admin log v1.0 */
